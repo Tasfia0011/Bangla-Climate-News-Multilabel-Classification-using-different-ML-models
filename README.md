@@ -130,7 +130,7 @@ The joint BanglaBERT model achieved higher F1 scores across all four reporting p
 ## Key findings
 
 - Joint prediction of four reporting perspectives is feasible on the Dhoroni dataset.
-- The joint BanglaBERT model outperformed the reported Dhoroni BanglaBERT baseline on all four selected per-label F1 scores.
+-The joint BanglaBERT model obtained higher per-label macro F1 than the reported Dhoroni BanglaBERT baselines on all four selected labels (0.668 vs. 0.455 for Political Influence, 0.642 vs. 0.465 for Scientific Data, 0.750 vs. 0.440 for Statistical Data and 0.687 vs. 0.480 for Source Mentioned). Because the encoder, training setup and possibly the data split differ, this improvement cannot be attributed to multi-label learning alone.
 - Logistic Regression achieved a slightly higher overall test Macro F1 than threshold-tuned BanglaBERT.
 - Per-label threshold tuning substantially improved BanglaBERT test Macro F1, from 0.398 to 0.548.
 - Statistical data was the easiest perspective to identify, while scientific data was the most difficult.
