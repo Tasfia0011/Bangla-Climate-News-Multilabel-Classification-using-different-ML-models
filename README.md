@@ -1,111 +1,179 @@
-# Multi-Label Classification of Bangladeshi Climate News
+# Analyzing Multiple Reporting Perspectives in Bangladeshi Climate News Using Multi-Label Classification
 
 ## Overview
 
-This research project explores multi-label classification of Bangla climate-news headlines using the Dhoroni dataset. It examines whether a single news headline can be classified across multiple reporting-perspective dimensions.
+Climate news can communicate several reporting perspectives at the same time: political influence, scientific evidence, statistical information, and source attribution. A single-label classifier may not capture this overlap.
 
-The current notebook focuses on four binary annotation tasks:
+This project investigates **multi-label classification of Bangladeshi climate news written in Bangla** using the Dhoroni dataset. It focuses on predicting four reporting perspectives jointly and compares traditional machine-learning approaches with a shared-encoder BanglaBERT model.
 
-- **Political Influence**
-- **Scientific Data Mentioned**
-- **Statistical Data Mentioned**
-- **Source Mentioned**
+The project was developed by **Mubashshira Rahman Tasfia** and **Opika Ahmmed**.
 
-The project includes exploratory data analysis, text cleaning and normalization, traditional machine-learning baselines, and a BanglaBERT-based neural model.
+## Research motivation and gap
+
+The Dhoroni study introduced a multi-perspective Bengali climate-news dataset and reported BanglaBERT baselines for individual perspectives. Building on that work, this project explores joint prediction of four perspectives using a shared BanglaBERT encoder and task-specific outputs.
+
+The main objectives are to:
+
+1. Predict four climate-news reporting perspectives jointly.
+2. Compare the joint BanglaBERT approach with traditional TF-IDF-based models.
+3. Examine class imbalance and the effect of per-label threshold tuning.
 
 ## Dataset
 
-The experiments use the [Dhoroni dataset](https://huggingface.co/datasets/ciol-research/Dhoroni), which contains Bangladeshi climate-news annotations.
+The project uses the [Dhoroni dataset](https://huggingface.co/datasets/ciol-research/Dhoroni), containing **2,300 Bengali climate and environmental news records**.
 
-The notebook reads `dataset.csv` from a Kaggle dataset path. To run it elsewhere, download the dataset from its original source and update the data-loading path in the first notebook cell.
+The dataset contains ten reporting perspectives. This project selects four binary labels:
 
-**Note:** The dataset is not included in this repository. Please follow the dataset's licence and usage conditions when accessing or redistributing it.
+| Reporting perspective | Positive examples (Yes) | Share of dataset |
+|---|---:|---:|
+| Political Influence | 381 | 16.6% |
+| Scientific Data Mentioned | 283 | 12.3% |
+| Statistical Data Mentioned | 871 | 37.9% |
+| Source Mentioned | 628 | 27.3% |
+
+These are multi-label annotations, so the percentages do not sum to 100%. An article can have more than one positive label. For example, 591 records contain both statistical data and a source mention.
+
+**Text input:** Article title and body are used for modelling; 10 records contain only a title. The text is truncated to a maximum of 512 tokens for BanglaBERT.
+
+**Data split:** A multi-label stratified 70/15/15 split was used:
+
+- Training: 1,610 records
+- Validation: 345 records
+- Test: 345 records
+
+The dataset itself is not included in this repository. Please obtain it from its original source and follow its licence and usage conditions.
 
 ## Methodology
 
-### 1. Exploratory data analysis and preprocessing
+### 1. Preprocessing
 
-- Inspected dataset dimensions, columns, missing values, and annotation distributions.
-- Cleaned whitespace and selected inconsistent annotation spellings.
-- Removed the `dates` and `File` columns from the modelling dataframe.
-- Used the article **Title** as the model input.
+- Cleaned the text and encoded the four binary labels as 0 and 1.
 - Applied Unicode NFC normalization.
-- Converted the four selected binary labels (`No` and `Yes`) to `0` and `1`.
+- Used a multi-label stratified train/validation/test split.
+- Applied Bengali text normalization for the BanglaBERT branch.
 
-### 2. Data splitting
+### 2. Traditional machine-learning models
 
-The notebook uses a random split with `random_state=42`:
+Character-level TF-IDF features were extracted using character n-grams of sizes 2–5, with up to 20,000 features.
 
-- 70% training
-- 15% validation
-- 15% testing
+The following traditional models were evaluated:
 
-### 3. Traditional machine-learning baselines
+- Logistic Regression with balanced class weights
+- Linear Support Vector Machine with balanced class weights
+- Random Forest (200 trees, balanced class weights)
+- Multinomial Naive Bayes
 
-Character-level TF-IDF features are extracted using `char_wb` n-grams (2–3), with a maximum of 50,000 features. The notebook trains and evaluates these baseline approaches:
+### 3. Joint BanglaBERT model
 
-- Logistic Regression with One-vs-Rest
-- Linear Support Vector Machine with One-vs-Rest
-- Random Forest with MultiOutputClassifier
-- Multinomial Naive Bayes with One-vs-Rest
+The neural model uses the pretrained [BanglaBERT](https://huggingface.co/csebuetnlp/banglabert) language model as a **shared encoder**.
 
-The notebook reports multi-label metrics including exact-match accuracy, Hamming loss, macro F1, micro F1, and per-label classification reports where implemented.
+The architecture:
 
-### 4. BanglaBERT model
+1. Encodes the article text with BanglaBERT.
+2. Combines the CLS representation and mean-pooled token representation.
+3. Passes the shared representation to four task-specific output neurons.
+4. Applies sigmoid probabilities to predict Political, Scientific, Statistical, and Source labels.
 
-The neural approach uses the pretrained [`csebuetnlp/banglabert`](https://huggingface.co/csebuetnlp/banglabert) model.
+The model uses binary cross-entropy, AdamW, a batch size of 16, and trains for up to 10 epochs with early stopping. The maximum input length is 512 tokens.
 
-- Tokenizes normalized titles with a maximum sequence length of 32.
-- Uses a shared BanglaBERT encoder and four separate binary classification heads.
-- Uses `BCEWithLogitsLoss` with positive-class weights calculated from the training split.
-- Trains with AdamW and a linear learning-rate scheduler.
-- Uses a learning rate of `1e-5`, batch size of 16, and up to 10 epochs.
-- Tracks validation loss, macro F1, and micro F1, retaining the model state with the best validation macro F1.
+### 4. Per-label threshold tuning
 
-## Repository contents
+A default probability threshold of 0.5 can miss positive examples when labels are imbalanced. Therefore, a separate threshold was selected for each label by maximizing its F1 score on the validation set. The selected thresholds were then applied to the held-out test set.
+
+Evaluation includes Macro F1, Micro F1, Exact Match Accuracy, Hamming Loss, AUC, and per-label precision, recall, and F1.
+
+## Results
+
+### Overall test Macro F1 comparison
+
+| Model | Test Macro F1 |
+|---|---:|
+| Logistic Regression | **0.553** |
+| Joint BanglaBERT (threshold-tuned) | **0.548** |
+| Random Forest | 0.545 |
+| Linear SVM | 0.503 |
+| Multinomial Naive Bayes | 0.493 |
+| Always-Yes baseline | 0.370 |
+
+Logistic Regression achieved the highest overall test Macro F1 (0.553), with the joint BanglaBERT model close behind (0.548). The result suggests that traditional character-level TF-IDF features remain competitive for this dataset, while the shared BanglaBERT model provides a neural approach to joint prediction.
+
+### Effect of threshold tuning
+
+For the same BanglaBERT model, threshold tuning increased test Macro F1 from **0.398 to 0.548**.
+
+This is an absolute improvement of 0.150 Macro F1. The comparison uses the default 0.5 threshold versus per-label thresholds selected on the validation set.
+
+### BanglaBERT per-label test results
+
+| Reporting perspective | Precision | Recall | F1 |
+|---|---:|---:|---:|
+| Political Influence | 0.39 | 0.65 | **0.48** |
+| Scientific Data Mentioned | 0.31 | 0.60 | **0.41** |
+| Statistical Data Mentioned | 0.65 | 0.78 | **0.71** |
+| Source Mentioned | 0.49 | 0.76 | **0.59** |
+
+Statistical data was the strongest-performing perspective, while scientific data was the most challenging. Threshold tuning improved recall, particularly for less frequent positive labels, although precision remained comparatively low for some perspectives.
+
+### Comparison with the Dhoroni BanglaBERT baselines
+
+The following table compares the per-perspective F1 scores reported for the Dhoroni BanglaBERT baseline with the joint BanglaBERT results from this project.
+
+| Reporting perspective | Dhoroni BanglaBERT baseline F1 | Joint BanglaBERT F1 |
+|---|---:|---:|
+| Political Influence | 0.42 | **0.48** |
+| Scientific Data | 0.35 | **0.41** |
+| Statistical Data | 0.64 | **0.71** |
+| Source Mentioned | 0.53 | **0.59** |
+
+The joint BanglaBERT model achieved higher F1 scores across all four reporting perspectives in this comparison. This is encouraging evidence for the potential benefit of jointly learning multiple perspectives. As with any comparison across experiments, differences in preprocessing, input construction, splits, and evaluation protocols should be considered when interpreting the results.
+
+## Key findings
+
+- Joint prediction of four reporting perspectives is feasible on the Dhoroni dataset.
+- The joint BanglaBERT model outperformed the reported Dhoroni BanglaBERT baseline on all four selected per-label F1 scores.
+- Logistic Regression achieved a slightly higher overall test Macro F1 than threshold-tuned BanglaBERT.
+- Per-label threshold tuning substantially improved BanglaBERT test Macro F1, from 0.398 to 0.548.
+- Statistical data was the easiest perspective to identify, while scientific data was the most difficult.
+- Class imbalance makes evaluation with Macro F1 and per-label metrics important; accuracy alone would not show the full picture.
+
+## Limitations and future work
+
+### Limitations
+
+- The dataset is relatively small (2,300 records).
+- Experiments use a single train/validation/test split.
+- Article text is truncated at 512 tokens for BanglaBERT.
+- The current experiments do not compare the joint model against separately trained BanglaBERT classifiers for each perspective.
+
+### Future work
+
+- Repeat experiments over multiple random or stratified splits.
+- Explore longer-context models or text chunking.
+- Compare joint multi-task learning directly with independently trained BanglaBERT classifiers.
+- Investigate label co-occurrence and relationships between reporting perspectives.
+
+## Repository structure
 
 ```text
-.
+Bangla-Climate-News-Multilabel-Classification/
 ├── README.md
 ├── requirements.txt
-└── cse427 (1)(1).ipynb
+└── Dhoroni_Multilabel_Classification.ipynb
 ```
 
-You may rename the notebook to a cleaner filename, such as `Dhoroni_Multilabel_Classification.ipynb`.
+## Running the notebook
 
-## How to run
+1. Clone the repository and open the notebook in Google Colab or Jupyter.
+2. Download the Dhoroni dataset from its [Hugging Face dataset page](https://huggingface.co/datasets/ciol-research/Dhoroni).
+3. Update the dataset path in the notebook to point to your downloaded copy.
+4. Install the packages listed in `requirements.txt`.
+5. Run the notebook cells in order. A GPU runtime is recommended for BanglaBERT training.
 
-### Option A: Google Colab
+## References
 
-1. Open the notebook in Google Colab.
-2. Make sure the Dhoroni dataset is available in your Kaggle environment or update the data-loading cell to point to your copy.
-3. Install the dependencies listed in `requirements.txt` if they are not already available.
-4. Run the notebook cells in order.
-5. For BanglaBERT training, select a GPU runtime when available.
-
-### Option B: Local environment
-
-1. Clone this repository.
-2. Create and activate a Python virtual environment.
-3. Install the dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. Download the Dhoroni dataset from its source and update the dataset path in the notebook.
-5. Open the notebook using Jupyter and run the cells in order.
-
-## Evaluation
-
-The notebook evaluates traditional baseline models on the validation split and tracks validation macro and micro F1 during BanglaBERT training. The test split is prepared in the notebook; a complete final test-set evaluation should be added before reporting test performance as a final result.
-
-## Scope and current status
-
-This repository documents the experiments implemented in the included notebook. The current notebook uses the article title as input and covers four binary annotation tasks. It should not be interpreted as a completed comparison of independent BanglaBERT models against a shared-encoder multi-task learning system unless those additional experiments and their results are added.
-
-## Acknowledgements
-
-- Dhoroni dataset: [ciol-research/Dhoroni](https://huggingface.co/datasets/ciol-research/Dhoroni)
-- BanglaBERT: [csebuetnlp/banglabert](https://huggingface.co/csebuetnlp/banglabert)
-
+1. G. Tsoumakas and I. Katakis, “Multi-label classification: An overview,” *International Journal of Data Warehousing and Mining*, 2007.
+2. A. T. Wasi et al., “Dhoroni: Exploring Bengali climate change and environmental views with a multi-perspective news dataset and natural language processing,” arXiv:2410.17225, 2024.
+3. D. Bhakta et al., “Supervised machine learning for multi-label classification of Bangla articles,” ICONCS, 2020.
+4. K. M. Hasib et al., “Strategies for enhancing the performance of news article classification in Bangla,” *Engineering Applications of Artificial Intelligence*, 2023.
+5. X. Liu et al., “Multi-task deep neural networks for natural language understanding,” ACL, 2019.
+6. A. Bhattacharjee et al., “BanglaBERT: Language model pretraining and benchmarks,” Findings of NAACL, 2022.
