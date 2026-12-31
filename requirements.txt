@@ -1,0 +1,18 @@
+# Core data processing and visualization
+numpy
+pandas
+matplotlib
+
+# Classical machine learning
+scikit-learn
+
+# Deep learning and BanglaBERT
+torch
+transformers
+
+# Bangla text normalization (used as: from normalizer import normalize)
+normalizer
+
+# Notebook environment
+jupyter
+ipykernel
